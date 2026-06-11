@@ -16,3 +16,6 @@ build/
 __pycache__/
 .venv/
 .pytest_cache/
+
+# brainstorming visual companion sessions
+.superpowers/
