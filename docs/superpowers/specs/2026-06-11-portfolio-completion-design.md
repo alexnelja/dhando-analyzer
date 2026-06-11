@@ -76,6 +76,12 @@ CREATE TABLE IF NOT EXISTS price_cache (
 - **Migration** (idempotent, additive): create both tables `IF NOT EXISTS`;
   for each existing position with zero lots, insert one founding lot from its
   `cost_basis`/`shares`/`entered_at`. Re-run is a no-op. No column drops.
+  The founding-lot backfill (DML) runs in the existing schema init path in
+  `packages/core/src/data/db.ts`, alongside the table creation, and is tested
+  for re-run no-op there.
+- **New positions** write the position row and founding lot atomically (one
+  transaction). The legacy NOT NULL `cost_basis`/`shares` columns are still
+  populated on write (readers ignore them).
 
 ## Core services (`packages/core/src/portfolio/`)
 
@@ -91,6 +97,8 @@ CREATE TABLE IF NOT EXISTS price_cache (
 - `getCurrentPrice(db, ticker)`: newest `manual` row wins over `eodhd`
   (manual rows for unlisted tickers are never superseded by EODHD, which
   doesn't know them); falls back to newest `eodhd`.
+- Manual overrides write `quote_date = today` (entry date); read precedence
+  makes this safe.
 
 ### `portfolio-view.ts`
 `buildPortfolioDashboard(db, opts): PortfolioDashboard`
