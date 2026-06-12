@@ -35,8 +35,9 @@ describe('formatZAR', () => {
     const result = formatZAR(1000000);
     // Verify no narrow no-break space (U+202F) is present
     expect(result).not.toContain(' ');
-    // Verify plain space separator is used
-    expect(result).toContain(' ');
+    // Verify plain space separator in the digits portion (slice removes the 'R ' prefix,
+    // whose plain space would make a whole-string assertion a tautology)
+    expect(result.slice(2)).toContain(' ');
   });
 });
 

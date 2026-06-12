@@ -1,4 +1,7 @@
-/** Format ZAR currency with R prefix and space-separated thousands: 1234567 → "R 1 234 567" */
+/**
+ * Format ZAR currency with R prefix and space-separated thousands: 1234567 → "R 1 234 567".
+ * Negative values render as "-R 2 501" (minus before R, absolute value formatted).
+ */
 export function formatZAR(value: number): string {
   const isNegative = value < 0;
   const absValue = Math.abs(value);
