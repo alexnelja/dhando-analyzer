@@ -16,3 +16,4 @@ export * from './post-mortem.js';
 export * from './summary.js';
 export * from './position-store.js';
 export * from './lot-store.js';
+export * from './price-service.js';
