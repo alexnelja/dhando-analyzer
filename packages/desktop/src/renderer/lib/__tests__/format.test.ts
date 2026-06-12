@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { formatZAR, formatPct, formatNumber, formatMultiple } from '../format';
+import { formatZAR, formatPct, formatNumber, formatMultiple, formatPp } from '../format';
 
 describe('formatZAR', () => {
   it('formats positive integers with space-separated thousands and R prefix', () => {
@@ -96,5 +96,19 @@ describe('formatMultiple', () => {
 
   it('formats 0.5 as 0.5x', () => {
     expect(formatMultiple(0.5)).toBe('0.5x');
+  });
+});
+
+describe('formatPp', () => {
+  it('formats a 0–1 fraction as percentage points', () => {
+    expect(formatPp(0.114)).toBe('11.4pp');
+  });
+
+  it('takes the absolute value of negative deltas (caller renders the sign)', () => {
+    expect(formatPp(-0.04)).toBe('4.0pp');
+  });
+
+  it('formats zero', () => {
+    expect(formatPp(0)).toBe('0.0pp');
   });
 });

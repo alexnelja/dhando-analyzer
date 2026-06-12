@@ -1,6 +1,6 @@
 import React from 'react';
 import type { HoldingAlert, HoldingView, RebalanceSignal, TrafficLight } from '@dhando/core';
-import { formatPct } from '../../lib/format';
+import { formatPct, formatPp } from '../../lib/format';
 
 const STATUS_COLORS: Record<TrafficLight, string> = {
   green: '#788c5d',
@@ -15,11 +15,6 @@ const URGENCY_COLORS: Record<RebalanceSignal['urgency'], string> = {
 };
 
 const MINUS = '−';
-
-/** Format a 0–1 delta as percentage points, e.g. 0.114 → "11.4pp". */
-function formatPp(fraction: number): string {
-  return `${(Math.abs(fraction) * 100).toFixed(1)}pp`;
-}
 
 interface AlertsRowProps {
   alerts: HoldingAlert[];

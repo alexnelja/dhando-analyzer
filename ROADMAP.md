@@ -15,10 +15,21 @@ Workflow: tests-first TDD. Write the failing test, then implement.
   - [x] cleanup + full verification: monorepo build clean (Task 17)
   - [x] MagicFormula + Calculator Valuation tab pre-fill from the store
   - Verified: 1027 core + 101 desktop tests green
+- [x] Phase 5 — portfolio tracker core (`docs/superpowers/plans/2026-03-31-phase5-portfolio-tracker.md`) — pure modules were already done (traffic light, MoS alert, Kelly rebalance, Brier, post-mortem, summary)
+- [x] Phase 4 — deal analyzer core (`docs/superpowers/plans/2026-03-31-phase4-deal-analyzer.md`) — core pipeline was already done
+- [x] Portfolio integration layer — SHIPPED (feat/portfolio-completion, 2026-06-12)
+  - [x] buy lots + average-cost blended basis (`lot-store`)
+  - [x] EODHD price cache with ZAc→ZAR normalization + manual override (`price-service`)
+  - [x] dashboard/history/close-with-post-mortem core assemblers (`portfolio-view`) — honest-data policy: missing inputs render grey 'unknown', never faked
+  - [x] IPC: `dhando:portfolio:dashboard/history/addLot/createWithLot/overridePrice/close` + `usePortfolio` hook
+  - [x] rebuilt Portfolio page: summary strip, traffic-light factor dots, stale-price banner, MoS alerts, rebalance signals, calibration, closed-position history
+  - [x] CLI `portfolio dashboard` / `close --notes` consume the same core assemblers
+  - Verified: 1079 core + 151 desktop tests green; live Electron gate passed (CDP-scripted, screenshot)
 
 ## Next
-- [ ] Phase 5 — portfolio tracker (`docs/superpowers/plans/2026-03-31-phase5-portfolio-tracker.md`)
-- [ ] Phase 4 — deal analyzer (`docs/superpowers/plans/2026-03-31-phase4-deal-analyzer.md`)
+- [ ] Slice B — methodology pack: ROIC tree, Owner's Earnings, risk-reward asymmetry, earnings quality, Sharpe/Sortino/Calmar
+- [ ] Slice C — Deal Analyzer `useFinancials` wiring
+- [ ] Portfolio: sells/dividends/splits (deferred — buy lots only for now)
 
 ## Research to productionise
 - [ ] Missing methodologies (`docs/MISSING-METHODOLOGIES-RESEARCH.md`)

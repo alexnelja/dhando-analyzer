@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { HoldingView, FactorView, FactorStatus, RebalanceSignal } from '@dhando/core';
-import { formatZAR, formatPct } from '../../lib/format';
+import { formatZAR, formatPct, formatPp } from '../../lib/format';
 
 const DOT_COLORS: Record<FactorStatus, string> = {
   green: '#788c5d',
@@ -13,11 +13,6 @@ const DOT_COLORS: Record<FactorStatus, string> = {
 const RATIO_FACTORS = new Set(['Margin of Safety', 'Kelly Drift']);
 
 const MINUS = '−';
-
-/** Format a 0–1 weight delta as percentage points, e.g. 0.04 → "4.0pp". */
-function formatPp(fraction: number): string {
-  return `${(Math.abs(fraction) * 100).toFixed(1)}pp`;
-}
 
 function factorTitle(f: FactorView): string {
   if (f.status === 'unknown') return `${f.name}: no data`;

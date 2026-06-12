@@ -4,24 +4,31 @@ import {
   getInvestmentById,
   upsertPosition,
   listActivePositions,
-  closePosition,
-  getPosition,
   getLatestScore,
-  scoreTrafficLight,
   generateRebalanceSignals,
-  generatePostMortem,
+  buildPortfolioDashboard,
+  closePositionWithPostMortem,
 } from '@dhando/core';
-import type { RebalanceInput } from '@dhando/core';
+import type { RebalanceInput, FactorStatus } from '@dhando/core';
 import { getDbPath } from './init.js';
 
-/** Emoji / ASCII badge for a traffic-light status. */
-function tlBadge(status: 'green' | 'amber' | 'red'): string {
+/** ASCII badge for a traffic-light status ('unknown' = missing input data). */
+function tlBadge(status: FactorStatus): string {
   switch (status) {
-    case 'green': return '[GREEN]';
-    case 'amber': return '[AMBER]';
-    case 'red':   return '[RED]  ';
+    case 'green':   return '[GREEN]';
+    case 'amber':   return '[AMBER]';
+    case 'red':     return '[RED]  ';
+    case 'unknown': return '[ ?  ] ';
   }
 }
+
+/** Format a 0–1 ratio as a percentage string, e.g. 0.123 → "12.3%". */
+function pct(fraction: number): string {
+  return `${(fraction * 100).toFixed(1)}%`;
+}
+
+/** Traffic-light factors whose raw value is a 0–1 ratio, shown as %. */
+const RATIO_FACTORS = new Set(['Margin of Safety', 'Kelly Drift']);
 
 /**
  * Register all `dhando portfolio` sub-commands on the given Commander program.
@@ -109,47 +116,62 @@ export function registerPortfolioCommands(program: Command): void {
     .action(() => {
       const db = createDatabase(getDbPath());
       try {
-        const positions = listActivePositions(db);
-        if (positions.length === 0) {
+        const dash = buildPortfolioDashboard(db);
+        if (dash.holdings.length === 0) {
           console.log('No active positions.');
           return;
         }
 
         console.log('\nPortfolio Traffic-Light Dashboard');
         console.log('═'.repeat(55));
+        const totalCost = dash.holdings.reduce((sum, h) => sum + h.shares * h.costBasis, 0);
+        const totalReturn = totalCost > 0 ? (dash.summary.totalValue - totalCost) / totalCost : 0;
+        console.log(
+          `  Total value: ${dash.summary.totalValue.toFixed(2)}` +
+          ` | Return: ${pct(totalReturn)}` +
+          ` | Weighted composite: ${dash.summary.weightedCompositeScore.toFixed(1)}` +
+          ` | Risk: ${dash.summary.overallRisk}`,
+        );
+        if (dash.calibration) {
+          console.log(
+            `  Brier: ${dash.calibration.meanBrierScore.toFixed(4)}` +
+            ` | Skill: ${pct(dash.calibration.skillScore)}` +
+            ` | ${dash.summary.isWellCalibrated ? 'well calibrated' : 'needs calibration'}`,
+          );
+        }
 
-        for (const p of positions) {
-          const inv = getInvestmentById(db, p.investmentId);
-          const name = inv?.name ?? p.investmentId;
-
-          const zRow = getLatestScore(db, p.investmentId, 'altman_z');
-          const fRow = getLatestScore(db, p.investmentId, 'piotroski_f');
-          const mRow = getLatestScore(db, p.investmentId, 'beneish_m');
-          const compRow = getLatestScore(db, p.investmentId, 'composite');
-
-          if (!zRow || !fRow || !mRow) {
-            console.log(`  ${name}: [NO DATA] — run \`dhando screen ${p.investmentId}\` first`);
-            continue;
+        for (const h of dash.holdings) {
+          const staleTag = h.priceStale ? ` [stale: ${h.priceSource}]` : '';
+          console.log(`\n  ${tlBadge(h.overall)} ${h.name} (${h.ticker ?? 'n/a'})${staleTag}`);
+          console.log(
+            `  Composite: ${h.compositeScore?.toFixed(1) ?? 'n/a'}` +
+            ` | Return: ${pct(h.metrics.returnPct)}` +
+            ` | Weight: ${pct(h.metrics.currentWeight)}` +
+            ` | Price: ${h.currentPrice.toFixed(2)}`,
+          );
+          for (const f of h.factors) {
+            const value = f.status === 'unknown'
+              ? 'no data'
+              : RATIO_FACTORS.has(f.name) ? pct(f.value) : f.value.toFixed(2);
+            console.log(`    ${tlBadge(f.status)} ${f.name.padEnd(20)} ${value}`);
           }
+        }
 
-          const currentPrice = inv?.intrinsic_value ?? p.costBasis;
-          const mos = (currentPrice - p.costBasis) / currentPrice;
+        if (dash.alerts.length > 0) {
+          console.log('\n  Margin-of-Safety Alerts');
+          for (const a of dash.alerts) {
+            console.log(`    ${tlBadge(a.status)} ${a.name.padEnd(30)} MoS: ${pct(a.currentMoS)} — ${a.message}`);
+          }
+        }
 
-          const tl = scoreTrafficLight({
-            marginOfSafety: mos,
-            moatScore: inv?.moat_score ?? 3,
-            managementScore: inv?.management_score ?? 3,
-            altmanZScore: zRow.value,
-            piotroskiFScore: fRow.value,
-            beneishMScore: mRow.value,
-            kellyDriftAbsolute: 0,
-            sentimentScore: 0,
-          });
-
-          console.log(`\n  ${tlBadge(tl.overall)} ${name} (${inv?.ticker ?? 'n/a'})`);
-          console.log(`  Composite: ${(compRow?.value ?? 0).toFixed(1)} | MoS: ${(mos * 100).toFixed(1)}%`);
-          for (const f of tl.factors) {
-            console.log(`    ${tlBadge(f.status)} ${f.name.padEnd(20)} ${f.value.toFixed(2)}`);
+        const actionable = dash.rebalanceSignals.filter((s) => s.action !== 'none');
+        if (actionable.length > 0) {
+          console.log('\n  Rebalance Signals');
+          for (const s of actionable) {
+            console.log(
+              `    ${s.action.toUpperCase().padEnd(5)} ${s.name.padEnd(30)} ` +
+              `current: ${pct(s.currentWeight)}  optimal: ${pct(s.optimalWeight)}  [${s.urgency}]`,
+            );
           }
         }
         console.log('');
@@ -214,7 +236,8 @@ export function registerPortfolioCommands(program: Command): void {
   port.command('close <id>')
     .description('Close a position and generate a post-mortem')
     .requiredOption('--price <exitPrice>', 'Exit price per share', parseFloat)
-    .action((id: string, opts: { price: number }) => {
+    .option('--notes <text>', 'Free-text note appended to the decision journal lessons')
+    .action((id: string, opts: { price: number; notes?: string }) => {
       const db = createDatabase(getDbPath());
       try {
         const inv = getInvestmentById(db, id);
@@ -224,53 +247,33 @@ export function registerPortfolioCommands(program: Command): void {
           return;
         }
 
-        const pos = getPosition(db, id);
-        if (!pos) {
+        let entry;
+        try {
+          entry = closePositionWithPostMortem(db, {
+            investmentId: id,
+            exitPrice: opts.price,
+            notes: opts.notes,
+          });
+        } catch {
           console.error(`No active position found for investment: ${id}`);
           process.exitCode = 1;
           return;
         }
 
-        closePosition(db, id, opts.price);
-        console.log(`Position closed for "${inv.name}" at price ${opts.price}`);
+        console.log(`Position closed for "${entry.name}" at price ${opts.price}`);
 
-        // Attempt to generate post-mortem from journal entry.
-        const journalRow = db.get<{
-          thesis: string | null;
-          predicted_probability: number | null;
-        }>(
-          `SELECT thesis, predicted_probability FROM decision_journal
-           WHERE investment_id = ? ORDER BY created_at DESC LIMIT 1`,
-          id,
-        );
-
-        const returnPct = (opts.price - pos.costBasis) / pos.costBasis;
-        const isWin = returnPct > 0 ? 1 : 0;
-        const holdingDays = Math.round(
-          (Date.now() - new Date(pos.enteredAt).getTime()) / 86_400_000,
-        );
-
-        const postMortem = generatePostMortem({
-          name: inv.name,
-          originalThesis: journalRow?.thesis ?? 'No thesis recorded.',
-          predictedProbability: journalRow?.predicted_probability ?? 0.5,
-          actualOutcome: isWin,
-          entryPrice: pos.costBasis,
-          exitPrice: opts.price,
-          holdingPeriodDays: holdingDays,
-          moatScoreAtEntry: inv.moat_score ?? 3,
-          moatScoreAtExit: inv.moat_score ?? 3,
-          keyAssumptions: {},
-        });
-
+        const pm = entry.postMortem;
         console.log('\nPost-Mortem:');
-        console.log(`  Return       : ${(postMortem.returnPct * 100).toFixed(1)}%`);
-        console.log(`  Held         : ${postMortem.holdingPeriodDays} days`);
-        console.log(`  Quadrant     : ${postMortem.quadrant}`);
-        console.log(`  Brier Score  : ${postMortem.brierContribution.toFixed(4)}`);
-        console.log(`  Thesis Review: ${postMortem.thesisReview}`);
-        console.log(`  Moat Change  : ${postMortem.moatChange}`);
-        console.log(`  Lessons      : ${postMortem.lessons}`);
+        console.log(`  Return       : ${pct(pm.returnPct)}`);
+        console.log(`  Held         : ${pm.holdingPeriodDays} days`);
+        console.log(`  Quadrant     : ${pm.quadrant}`);
+        console.log(`  Brier Score  : ${pm.brierContribution.toFixed(4)}`);
+        console.log(`  Thesis Review: ${pm.thesisReview}`);
+        console.log(`  Moat Change  : ${pm.moatChange}`);
+        console.log(`  Lessons      : ${pm.lessons}`);
+        if (entry.notes) {
+          console.log(`  Notes        : ${entry.notes}`);
+        }
       } finally {
         db.close();
       }

@@ -33,3 +33,11 @@ export function formatNumber(value: number): string {
 export function formatMultiple(value: number): string {
   return `${value.toFixed(1)}x`;
 }
+
+/**
+ * Format a 0–1 fraction delta as percentage points (absolute value),
+ * e.g. 0.114 → "11.4pp", -0.04 → "4.0pp". Callers render the sign themselves.
+ */
+export function formatPp(fraction: number): string {
+  return `${(Math.abs(fraction) * 100).toFixed(1)}pp`;
+}
