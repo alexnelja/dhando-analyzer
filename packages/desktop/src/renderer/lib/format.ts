@@ -1,3 +1,12 @@
+/** Format ZAR currency with R prefix and space-separated thousands: 1234567 → "R 1 234 567" */
+export function formatZAR(value: number): string {
+  const isNegative = value < 0;
+  const absValue = Math.abs(value);
+  const rounded = Math.round(absValue);
+  const formatted = rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return isNegative ? `-R ${formatted}` : `R ${formatted}`;
+}
+
 /** Format a decimal as percentage: 0.08 → "8.0%" */
 export function formatPct(value: number, decimals: number = 1): string {
   return `${(value * 100).toFixed(decimals)}%`;
