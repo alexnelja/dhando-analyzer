@@ -19,9 +19,12 @@ interface DhandoApi {
   portfolio: {
     list: () => Promise<unknown[]>;
     upsert: (data: unknown) => Promise<unknown>;
-    close: (investmentId: string, exitPrice: number) => Promise<{ ok: boolean }>;
-    dashboard: (inputs: unknown) => Promise<unknown>;
-    trafficLight: (input: unknown) => Promise<unknown>;
+    close: (investmentId: string, exitPrice: number, notes?: string) => Promise<unknown>;
+    dashboard: () => Promise<unknown>;
+    history: () => Promise<unknown[]>;
+    addLot: (input: unknown) => Promise<string>;
+    createWithLot: (input: unknown) => Promise<string>;
+    overridePrice: (ticker: string, close: number) => Promise<{ ok: boolean }>;
   };
 
   rules: {

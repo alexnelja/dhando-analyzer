@@ -149,15 +149,18 @@ describe('IPC channel names', () => {
     'dhando:portfolio:upsert',
     'dhando:portfolio:close',
     'dhando:portfolio:dashboard',
-    'dhando:portfolio:trafficlight',
+    'dhando:portfolio:history',
+    'dhando:portfolio:addLot',
+    'dhando:portfolio:createWithLot',
+    'dhando:portfolio:overridePrice',
     'dhando:rules:list',
     'dhando:rules:load',
     'dhando:distress:check',
     'dhando:privatemarkets:analyze',
   ];
 
-  it('covers all 16 IPC channels', () => {
-    expect(EXPECTED_CHANNELS).toHaveLength(16);
+  it('covers all 19 IPC channels', () => {
+    expect(EXPECTED_CHANNELS).toHaveLength(19);
   });
 
   it('all channels are prefixed with dhando:', () => {

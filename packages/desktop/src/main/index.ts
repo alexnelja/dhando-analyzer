@@ -15,10 +15,20 @@ import { runScreenerPipeline } from '@dhando/core';
 import {
   listActivePositions,
   upsertPosition,
-  closePosition,
 } from '@dhando/core';
-import { computePortfolioSummary } from '@dhando/core';
-import { scoreTrafficLight } from '@dhando/core';
+import {
+  buildPortfolioDashboard,
+  buildPortfolioHistory,
+  closePositionWithPostMortem,
+} from '@dhando/core';
+import {
+  addLot,
+  createPositionWithLot,
+} from '@dhando/core';
+import {
+  refreshPrices,
+  setManualPrice,
+} from '@dhando/core';
 import {
   listActiveRules,
   createRule,
@@ -201,23 +211,60 @@ function registerIpcHandlers() {
 
   ipcMain.handle(
     'dhando:portfolio:close',
-    (_event, investmentId: string, exitPrice: number) => {
-      closePosition(getDb(), investmentId, exitPrice);
+    async (_event, investmentId: string, exitPrice: number, notes?: string) => {
+      return closePositionWithPostMortem(getDb(), { investmentId, exitPrice, notes });
+    },
+  );
+
+  ipcMain.handle('dhando:portfolio:dashboard', async () => {
+    const db = getDb();
+    // Collect tickers for active positions to refresh prices.
+    const tickers = db
+      .all<{ ticker: string }>(
+        `SELECT DISTINCT i.ticker
+         FROM portfolio_positions pp
+         JOIN investments i ON i.id = pp.investment_id
+         WHERE pp.exited_at IS NULL AND i.ticker IS NOT NULL`,
+      )
+      .map((r) => r.ticker)
+      .filter(Boolean);
+
+    const key = apiKey('EODHD_API_KEY');
+    if (key && tickers.length > 0) {
+      try {
+        await refreshPrices(db, tickers, key);
+      } catch (err) {
+        // Degrade silently — stale prices are better than a broken dashboard.
+        console.warn('[portfolio:dashboard] refreshPrices failed silently', err);
+      }
+    }
+
+    return buildPortfolioDashboard(db);
+  });
+
+  ipcMain.handle('dhando:portfolio:history', () => {
+    return buildPortfolioHistory(getDb());
+  });
+
+  ipcMain.handle(
+    'dhando:portfolio:addLot',
+    (_event, input: Parameters<typeof addLot>[1]) => {
+      return addLot(getDb(), input);
+    },
+  );
+
+  ipcMain.handle(
+    'dhando:portfolio:createWithLot',
+    (_event, input: Parameters<typeof createPositionWithLot>[1]) => {
+      return createPositionWithLot(getDb(), input);
+    },
+  );
+
+  ipcMain.handle(
+    'dhando:portfolio:overridePrice',
+    (_event, ticker: string, close: number) => {
+      setManualPrice(getDb(), ticker, close);
       return { ok: true };
-    },
-  );
-
-  ipcMain.handle(
-    'dhando:portfolio:dashboard',
-    (_event, inputs: Parameters<typeof computePortfolioSummary>[0]) => {
-      return computePortfolioSummary(inputs);
-    },
-  );
-
-  ipcMain.handle(
-    'dhando:portfolio:trafficlight',
-    (_event, input: Parameters<typeof scoreTrafficLight>[0]) => {
-      return scoreTrafficLight(input);
     },
   );
 

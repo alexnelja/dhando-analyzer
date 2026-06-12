@@ -21,10 +21,14 @@ contextBridge.exposeInMainWorld('dhando', {
   portfolio: {
     list: () => ipcRenderer.invoke('dhando:portfolio:list'),
     upsert: (data: unknown) => ipcRenderer.invoke('dhando:portfolio:upsert', data),
-    close: (investmentId: string, exitPrice: number) =>
-      ipcRenderer.invoke('dhando:portfolio:close', investmentId, exitPrice),
-    dashboard: (inputs: unknown) => ipcRenderer.invoke('dhando:portfolio:dashboard', inputs),
-    trafficLight: (input: unknown) => ipcRenderer.invoke('dhando:portfolio:trafficlight', input),
+    close: (investmentId: string, exitPrice: number, notes?: string) =>
+      ipcRenderer.invoke('dhando:portfolio:close', investmentId, exitPrice, notes),
+    dashboard: () => ipcRenderer.invoke('dhando:portfolio:dashboard'),
+    history: () => ipcRenderer.invoke('dhando:portfolio:history'),
+    addLot: (input: unknown) => ipcRenderer.invoke('dhando:portfolio:addLot', input),
+    createWithLot: (input: unknown) => ipcRenderer.invoke('dhando:portfolio:createWithLot', input),
+    overridePrice: (ticker: string, close: number) =>
+      ipcRenderer.invoke('dhando:portfolio:overridePrice', ticker, close),
   },
 
   rules: {
