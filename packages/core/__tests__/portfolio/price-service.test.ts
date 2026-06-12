@@ -93,6 +93,8 @@ describe('price-service', () => {
 
       expect(mockFetch).not.toHaveBeenCalled();
       expect(results[0].stale).toBe(false);
+      expect(results[0].close).toBe(512);
+      expect(results[0].quoteDate).toBe(TODAY);
     });
 
     it('fetches when the newest eodhd row is from yesterday', async () => {
