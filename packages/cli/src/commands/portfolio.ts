@@ -4,6 +4,7 @@ import {
   getInvestmentById,
   upsertPosition,
   listActivePositions,
+  getPosition,
   getLatestScore,
   generateRebalanceSignals,
   buildPortfolioDashboard,
@@ -218,8 +219,8 @@ export function registerPortfolioCommands(program: Command): void {
           const urgencyTag = s.urgency === 'high' ? ' [!!]' : s.urgency === 'medium' ? ' [!]' : '';
           console.log(
             `  ${s.action.toUpperCase().padEnd(5)} ${s.name.padEnd(30)} ` +
-            `current: ${(s.currentWeight * 100).toFixed(1)}%  ` +
-            `optimal: ${(s.optimalWeight * 100).toFixed(1)}%` +
+            `current: ${pct(s.currentWeight)}  ` +
+            `optimal: ${pct(s.optimalWeight)}` +
             urgencyTag,
           );
           if (s.urgency !== 'low') {
@@ -247,18 +248,18 @@ export function registerPortfolioCommands(program: Command): void {
           return;
         }
 
-        let entry;
-        try {
-          entry = closePositionWithPostMortem(db, {
-            investmentId: id,
-            exitPrice: opts.price,
-            notes: opts.notes,
-          });
-        } catch {
+        if (!getPosition(db, id)) {
           console.error(`No active position found for investment: ${id}`);
           process.exitCode = 1;
           return;
         }
+
+        // Outside any try/catch: real errors from the core assembler surface naturally.
+        const entry = closePositionWithPostMortem(db, {
+          investmentId: id,
+          exitPrice: opts.price,
+          notes: opts.notes,
+        });
 
         console.log(`Position closed for "${entry.name}" at price ${opts.price}`);
 
