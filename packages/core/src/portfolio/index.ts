@@ -17,3 +17,4 @@ export * from './summary.js';
 export * from './position-store.js';
 export * from './lot-store.js';
 export * from './price-service.js';
+export * from './portfolio-view.js';
