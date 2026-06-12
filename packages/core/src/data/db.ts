@@ -41,7 +41,7 @@ export function createDatabase(path: string): DatabaseConnection {
   sqlite.exec(CREATE_TABLES_SQL);
   runMigrations(sqlite);
 
-  return {
+  const db: DatabaseConnection = {
     sqlite,
     close() {
       sqlite.close();
@@ -56,6 +56,10 @@ export function createDatabase(path: string): DatabaseConnection {
       return sqlite.prepare(sql).get(...params) as T | undefined;
     },
   };
+
+  backfillFoundingLots(db);
+
+  return db;
 }
 
 /**
@@ -300,8 +304,44 @@ CREATE TABLE IF NOT EXISTS portfolio_positions (
   exit_price    REAL
 );
 
+CREATE TABLE IF NOT EXISTS portfolio_lots (
+  id          TEXT PRIMARY KEY,
+  position_id TEXT NOT NULL REFERENCES portfolio_positions(id),
+  shares      REAL NOT NULL CHECK (shares > 0),
+  price       REAL NOT NULL CHECK (price >= 0),
+  fees        REAL NOT NULL DEFAULT 0,
+  currency    TEXT NOT NULL DEFAULT 'ZAR',
+  acquired_at TEXT NOT NULL,
+  note        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS price_cache (
+  ticker         TEXT NOT NULL,
+  quote_date     TEXT NOT NULL,
+  source         TEXT NOT NULL CHECK (source IN ('eodhd','manual')),
+  close          REAL NOT NULL,
+  adjusted_close REAL,
+  currency       TEXT NOT NULL DEFAULT 'ZAR',
+  fetched_at     TEXT NOT NULL,
+  PRIMARY KEY (ticker, quote_date, source)
+);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
 `;
+
+/**
+ * Insert a founding lot for every position that has none. Idempotent.
+ * Runs automatically inside {@link createDatabase} so existing positions
+ * always have at least one lot from which cost basis can be derived.
+ */
+export function backfillFoundingLots(db: DatabaseConnection): void {
+  db.run(
+    `INSERT INTO portfolio_lots (id, position_id, shares, price, fees, currency, acquired_at, note)
+     SELECT 'lot-' || p.id, p.id, p.shares, p.cost_basis, 0, 'ZAR', p.entered_at, 'founding lot (migrated)'
+     FROM portfolio_positions p
+     WHERE NOT EXISTS (SELECT 1 FROM portfolio_lots l WHERE l.position_id = p.id)`,
+  );
+}
