@@ -25,7 +25,7 @@ export interface DatabaseConnection {
  * Create (or open) a SQLite database at the given path.
  * Pass `':memory:'` for an ephemeral in-process database (useful in tests).
  *
- * All 15 application tables are created idempotently via `CREATE TABLE IF NOT EXISTS`.
+ * All application tables are created idempotently via `CREATE TABLE IF NOT EXISTS`.
  *
  * @param path - Filesystem path or `':memory:'`.
  * @returns A {@link DatabaseConnection} ready for use.
@@ -336,12 +336,17 @@ CREATE TABLE IF NOT EXISTS app_settings (
  * Insert a founding lot for every position that has none. Idempotent.
  * Runs automatically inside {@link createDatabase} so existing positions
  * always have at least one lot from which cost basis can be derived.
+ *
+ * Positions with `shares <= 0` are skipped: portfolio_lots enforces
+ * `CHECK (shares > 0)`, and a single violating row would abort the entire
+ * INSERT...SELECT batch atomically — crashing createDatabase on every start.
  */
 export function backfillFoundingLots(db: DatabaseConnection): void {
   db.run(
     `INSERT INTO portfolio_lots (id, position_id, shares, price, fees, currency, acquired_at, note)
      SELECT 'lot-' || p.id, p.id, p.shares, p.cost_basis, 0, 'ZAR', p.entered_at, 'founding lot (migrated)'
      FROM portfolio_positions p
-     WHERE NOT EXISTS (SELECT 1 FROM portfolio_lots l WHERE l.position_id = p.id)`,
+     WHERE NOT EXISTS (SELECT 1 FROM portfolio_lots l WHERE l.position_id = p.id)
+       AND p.shares > 0`,
   );
 }

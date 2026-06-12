@@ -31,4 +31,28 @@ describe('portfolio lots schema + founding-lot backfill', () => {
     expect(lots[0].price).toBe(512);
     expect(lots[0].acquired_at).toBe('2026-01-10T00:00:00Z');
   });
+
+  it('skips zero-share positions instead of failing the whole backfill batch', () => {
+    const db = createDatabase(':memory:');
+    db.run(
+      `INSERT INTO investments (id, type, name, ticker, created_at, updated_at)
+       VALUES ('inv1','listed_stock','Sasol','SOL.JSE','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
+    );
+    // A legacy position with zero shares (positions table has no CHECK, so raw insert works)
+    db.run(
+      `INSERT INTO portfolio_positions (id, investment_id, cost_basis, shares, entered_at)
+       VALUES ('pos-zero','inv1', 200, 0, '2026-01-05T00:00:00Z')`,
+    );
+    db.run(
+      `INSERT INTO portfolio_positions (id, investment_id, cost_basis, shares, entered_at)
+       VALUES ('pos-valid','inv1', 512, 100, '2026-01-10T00:00:00Z')`,
+    );
+    // Must not throw: without a shares > 0 guard, the CHECK (shares > 0) on
+    // portfolio_lots would abort the entire INSERT...SELECT batch atomically.
+    expect(() => backfillFoundingLots(db)).not.toThrow();
+    const lots = db.all<any>(`SELECT * FROM portfolio_lots ORDER BY position_id`);
+    expect(lots).toHaveLength(1);
+    expect(lots[0].position_id).toBe('pos-valid');
+    expect(lots[0].shares).toBe(100);
+  });
 });
